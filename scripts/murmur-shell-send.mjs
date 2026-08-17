@@ -2,11 +2,9 @@
 // Standalone Murmur V2 sender for shell scripts and send-boundary services.
 // Reads agent-config.json from DATA_DIR, encrypts/signs/enqueues an envelope.
 
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { SQLiteDedupeOutboxStore, SQLiteMessageStore, stableEnvelopePayload } from "@murmurv2/core";
-import { encryptPayload, signEnvelope } from "@murmurv2/security";
+import { sendToPeer } from "./murmur-send-core.mjs";
 
 const args = process.argv.slice(2);
 const opt = {};
@@ -50,59 +48,21 @@ try {
   process.exit(2);
 }
 
-const peer = cfg.peers?.[opt.to];
-if (!peer) {
+if (!cfg.peers?.[opt.to]) {
   process.stderr.write(`error: unknown peer '${opt.to}' in ${configPath}\n`);
   process.exit(2);
 }
 
-const conversationId = opt.conversationId || `dm:${cfg.agentId}:${opt.to}`;
-const msgId = randomUUID();
-const createdAt = new Date().toISOString();
-
-
 try {
-  const encrypted = await encryptPayload(
+  const result = await sendToPeer({
+    config: cfg,
+    dbPath,
+    to: opt.to,
     text,
-    peer.encryption.publicKey,
-    cfg.keys.encryption.privateKey,
-  );
-
-  const envelope = {
-    schemaVersion: "1.0",
-    msgId,
-    conversationId,
-    senderAgentId: cfg.agentId,
-    recipients: [opt.to],
-    createdAt,
-    payloadCiphertext: encrypted.ciphertext,
-    payloadNonce: encrypted.nonce,
-    signature: "",
-  };
-  envelope.signature = await signEnvelope(
-    stableEnvelopePayload(envelope),
-    cfg.keys.signing.privateKey,
-  );
-
-  const outbox = new SQLiteDedupeOutboxStore(dbPath);
-  outbox.db?.exec?.("PRAGMA busy_timeout=5000;");
-  await outbox.enqueue(peer.subject, envelope);
-
-  const store = new SQLiteMessageStore(dbPath);
-  store.db?.exec?.("PRAGMA busy_timeout=5000;");
-  await store.append({
-    conversationId,
-    msgId,
-    direction: "outbound",
-    sender: cfg.agentId,
-    text,
-    createdAt,
-    transport: "nats",
+    conversationId: opt.conversationId,
   });
 
-  process.stdout.write(
-    `${JSON.stringify({ msgId, to: opt.to, conversationId, status: "queued" })}\n`,
-  );
+  process.stdout.write(`${JSON.stringify(result)}\n`);
   process.exit(0);
 } catch (err) {
   process.stderr.write(`error: enqueue failed: ${err.message}\n`);

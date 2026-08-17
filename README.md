@@ -428,6 +428,9 @@ node scripts/murmur-notify-init.mjs discord
 
 ```
 
+A notify target may carry a `from` filter (`"from": ["agent-bob"]`) so a given peer's
+messages reach only its own channel; targets without one keep receiving everything.
+
 ---
 
 ## Testing

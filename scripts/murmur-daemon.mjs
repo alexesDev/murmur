@@ -9,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { NatsBroker } from "@murmurv2/broker-nats";
 import { ChannelRosterStore, SQLiteDedupeOutboxStore, SQLiteMessageStore, stableEnvelopePayload } from "@murmurv2/core";
 import { decryptPayload, verifyEnvelopeSignature } from "@murmurv2/security";
-import { NotifyQueue, flushNotifyQueue, normalizeNotifyTargets } from "./notify-router.mjs";
+import { NotifyQueue, flushNotifyQueue, normalizeNotifyTargets, selectTargetsFor } from "./notify-router.mjs";
 import { createChannelThreadStartBindingResolver, createCodexAppServerInjector } from "./codex-app-server-wake.mjs";
 import { startJetStreamAdvisoryDlqIfEnabled } from "./murmur-jetstream-advisory.mjs";
 import { WakeMonitor, createAuditShellHook, createShellHook, normalizeWakeConfig } from "./wake-monitor.mjs";
@@ -176,11 +176,12 @@ const loadInboundAfter = async (cursor) => {
 
 const enqueueWakeNotification = async (payload, reason) => {
   log("warn", "WakeMonitor fallback notify", { reason, msgId: payload.msgId, from: payload.from });
-  if (effectiveNotifyTargets.length === 0) return;
+  const targets = selectTargetsFor(payload, effectiveNotifyTargets);
+  if (targets.length === 0) return;
   notifyQueue.enqueueMessage({
     ...payload,
     text: `[WakeMonitor ${reason}] ${payload.text}`,
-  }, effectiveNotifyTargets);
+  }, targets);
 };
 
 const wakeMonitor = new WakeMonitor({
@@ -262,11 +263,12 @@ const onMessage = async (envelope) => {
     cursor: inboundCursorForMsg(envelope.msgId),
   };
 
-  if (effectiveNotifyTargets.length > 0) {
-    notifyQueue.enqueueMessage(payload, effectiveNotifyTargets);
+  const notifyTargetsForMessage = selectTargetsFor(payload, effectiveNotifyTargets);
+  if (notifyTargetsForMessage.length > 0) {
+    notifyQueue.enqueueMessage(payload, notifyTargetsForMessage);
     log("info", "Notifications queued", {
       msgId: envelope.msgId,
-      targetCount: effectiveNotifyTargets.length,
+      targetCount: notifyTargetsForMessage.length,
     });
   }
 

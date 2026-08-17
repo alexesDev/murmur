@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { NotifyQueue, flushNotifyQueue } from "./notify-router.mjs";
+import { NotifyQueue, flushNotifyQueue, normalizeNotifyTargets, selectTargetsFor } from "./notify-router.mjs";
 
 const dir = mkdtempSync(path.join(tmpdir(), "murmur-notify-smoke-"));
 const dbPath = path.join(dir, "murmur.db");
@@ -58,6 +58,29 @@ try {
 
   assert.equal(received.length, 1, "should notify exactly once for same msg/channel");
   assert.equal(received[0].msgId, payload.msgId);
+  assert.equal(queue.pendingCount(), 0);
+
+  // Per-sender routing: a target with `from` only sees those senders, while a
+  // target without one keeps receiving everything.
+  const routed = normalizeNotifyTargets({
+    webhook: [
+      { channel: "all", url: `http://127.0.0.1:${port}/all` },
+      { channel: "only-a", url: `http://127.0.0.1:${port}/only-a`, from: ["agent-a"] },
+      { channel: "only-b", url: `http://127.0.0.1:${port}/only-b`, from: ["agent-b"] },
+    ],
+  });
+  assert.deepEqual(
+    selectTargetsFor({ from: "agent-a" }, routed).map((t) => t.channel),
+    ["all", "only-a"],
+    "agent-a should reach the unfiltered target and its own",
+  );
+
+  received.length = 0;
+  const fromA = { ...payload, msgId: "smoke-msg-2" };
+  queue.enqueueMessage(fromA, selectTargetsFor(fromA, routed));
+  await flushNotifyQueue({ queue, log: () => {}, limit: 10 });
+
+  assert.equal(received.length, 2, "agent-a message should reach exactly two channels");
   assert.equal(queue.pendingCount(), 0);
 
   console.log("[notify-smoke] PASS");

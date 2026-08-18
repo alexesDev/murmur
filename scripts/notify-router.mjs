@@ -5,6 +5,18 @@ const nowIso = () => new Date().toISOString();
 
 const ensureArray = (value) => (Array.isArray(value) ? value : value ? [value] : []);
 
+/**
+ * Optional per-target sender filter. `from: ["agent-bob"]` restricts a target to
+ * messages sent by those agents. Absent/empty means "every sender", which is the
+ * pre-existing behaviour — so configs without `from` are unaffected.
+ */
+const normalizeFrom = (value) => {
+  const list = ensureArray(value)
+    .map((entry) => String(entry ?? "").trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : undefined;
+};
+
 const normalizeTelegram = (value, channelName = "telegram") => {
   const list = ensureArray(value).filter(Boolean);
   return list
@@ -14,6 +26,7 @@ const normalizeTelegram = (value, channelName = "telegram") => {
       botToken: entry?.botToken,
       chatId: entry?.chatId,
       topicId: entry?.topicId,
+      from: normalizeFrom(entry?.from),
     }))
     .filter((entry) => entry.botToken && entry.chatId);
 };
@@ -26,8 +39,22 @@ const normalizeWebhook = (value, channelName = "webhook") => {
       channel: entry?.channel || entry?.name || `${channelName}${list.length > 1 ? `-${i + 1}` : ""}`,
       url: entry?.url,
       headers: entry?.headers && typeof entry.headers === "object" ? entry.headers : {},
+      from: normalizeFrom(entry?.from),
     }))
     .filter((entry) => entry.url);
+};
+
+/**
+ * Pick the targets that should receive a given message. A target without a `from`
+ * filter matches everything, so an existing multi-target config keeps fanning out
+ * exactly as before; a target with `from` only sees those senders.
+ */
+export const selectTargetsFor = (payload, targets) => {
+  const sender = String(payload?.from ?? "").trim();
+  return ensureArray(targets).filter((target) => {
+    if (!target?.from || target.from.length === 0) return true;
+    return sender !== "" && target.from.includes(sender);
+  });
 };
 
 export const normalizeNotifyTargets = (notifyConfig) => {

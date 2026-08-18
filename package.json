@@ -16,6 +16,7 @@
     "demo:producer": "node scripts/demo-producer.mjs",
     "demo:secure": "node scripts/demo-secure-smoke.mjs",
     "mcp:server": "node packages/mcp-server/dist/index.js",
+    "tg:gateway": "node scripts/murmur-telegram-gateway.mjs",
     "metrics:exporter": "node scripts/prometheus-exporter.mjs",
     "test:unit": "node --test tests/*.test.mjs",
     "test:integration": "node scripts/run-integration.mjs",

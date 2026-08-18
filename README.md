@@ -428,6 +428,25 @@ node scripts/murmur-notify-init.mjs discord
 
 ```
 
+A notify target may carry a `from` filter (`"from": ["agent-bob"]`) so a given peer's
+messages reach only its own channel; targets without one keep receiving everything.
+
+### Telegram Forum-Topic Gateway
+
+Gives an agent that already drives a Telegram account a way onto the bus without
+handing it the Murmur MCP tools — one forum topic per peer, replies routed back into
+the topic they came from.
+
+```bash
+MURMUR_TELEGRAM_BOT_TOKEN=... MURMUR_TELEGRAM_CHAT_ID=-100... \
+MURMUR_TELEGRAM_AGENT_SENDERS=@my_agent_account \
+  npm run tg:gateway
+```
+
+See [docs/telegram-gateway.md](docs/telegram-gateway.md) for the BotFather setup,
+the sender allowlist, and how to test the round trip with `murmur-echo-responder.mjs`
+instead of a second live agent.
+
 ---
 
 ## Testing
